@@ -224,6 +224,9 @@
   <a href="https://github.com/continue197" title="continue197">
     <img src="https://github.com/continue197.png" width="50" height="50" alt="continue197" style="border-radius: 50%;" />
   </a>
+  <a href="https://github.com/corejetuo924762" title="corejetuo924762">
+    <img src="https://github.com/corejetuo924762.png" width="50" height="50" alt="corejetuo924762" style="border-radius: 50%;" />
+  </a>
   <a href="https://github.com/efef123" title="efef123">
     <img src="https://github.com/efef123.png" width="50" height="50" alt="efef123" style="border-radius: 50%;" />
   </a>
