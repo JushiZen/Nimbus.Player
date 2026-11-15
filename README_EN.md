@@ -185,6 +185,9 @@ Settings → About → Feedback Logs saves a local feedback file and opens its f
   <a href="https://github.com/AsZ00001" title="AsZ00001">
     <img src="https://github.com/AsZ00001.png" width="50" height="50" alt="AsZ00001" style="border-radius: 50%;" />
   </a>
+  <a href="https://github.com/Asukaqwq" title="Asukaqwq">
+    <img src="https://github.com/Asukaqwq.png" width="50" height="50" alt="Asukaqwq" style="border-radius: 50%;" />
+  </a>
   <a href="https://github.com/Gensim13" title="Gensim13">
     <img src="https://github.com/Gensim13.png" width="50" height="50" alt="Gensim13" style="border-radius: 50%;" />
   </a>
