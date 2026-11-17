@@ -203,6 +203,9 @@ Settings → About → Feedback Logs saves a local feedback file and opens its f
   <a href="https://github.com/Junchnzy" title="Junchnzy">
     <img src="https://github.com/Junchnzy.png" width="50" height="50" alt="Junchnzy" style="border-radius: 50%;" />
   </a>
+  <a href="https://github.com/KatoSred" title="KatoSred">
+    <img src="https://github.com/KatoSred.png" width="50" height="50" alt="KatoSred" style="border-radius: 50%;" />
+  </a>
   <a href="https://github.com/LXG-GIT" title="LXG-GIT">
     <img src="https://github.com/LXG-GIT.png" width="50" height="50" alt="LXG-GIT" style="border-radius: 50%;" />
   </a>
