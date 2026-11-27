@@ -269,6 +269,9 @@ Settings → About → Feedback Logs saves a local feedback file and opens its f
   <a href="https://github.com/xiangsuk" title="xiangsuk">
     <img src="https://github.com/xiangsuk.png" width="50" height="50" alt="xiangsuk" style="border-radius: 50%;" />
   </a>
+  <a href="https://github.com/xrdxzz" title="xrdxzz">
+    <img src="https://github.com/xrdxzz.png" width="50" height="50" alt="xrdxzz" style="border-radius: 50%;" />
+  </a>
   <a href="https://github.com/zhn807716422-coder" title="zhn807716422-coder">
     <img src="https://github.com/zhn807716422-coder.png" width="50" height="50" alt="zhn807716422-coder" style="border-radius: 50%;" />
   </a>
