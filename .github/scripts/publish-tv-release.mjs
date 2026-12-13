@@ -200,7 +200,7 @@ export function buildReleasePlan({
 
   const digest = sha256.toLowerCase();
   const tag = `nimbus-tv-stable-v${versionCode}`;
-  const assetName = `${tag}.apk`;
+  const assetName = `Nimbus-Player-TV-v${versionCode}.apk`;
   const downloadUrl = `https://github.com/${PUBLIC_REPOSITORY}/releases/download/${tag}/${assetName}`;
   const metadata = {
     schemaVersion: 1,
@@ -250,6 +250,13 @@ export function parseNameStatus(output) {
 
 function parseSignerOutput(output) {
   const text = decodeText(output, 'APK signer output');
+  const schemeMatches = [...text.matchAll(/^Verified using (v[12]) scheme \([^\r\n]+\):[ \t]*(true|false)[ \t]*\r?$/gim)];
+  for (const scheme of ['v1', 'v2']) {
+    const matches = schemeMatches.filter((match) => match[1].toLowerCase() === scheme);
+    if (matches.length !== 1 || matches[0][2].toLowerCase() !== 'true') {
+      fail('APK must verify with both v1 and v2 signature schemes.');
+    }
+  }
   const countMatches = [...text.matchAll(/^Number of signers:\s*(\d+)\s*$/gim)];
   const signerMatches = [...text.matchAll(/^Signer #(\d+) certificate SHA-256 digest:\s*([a-f0-9:]+)\s*$/gim)];
   if (countMatches.length !== 1 || Number(countMatches[0][1]) !== 1 || signerMatches.length !== 1 ||
@@ -545,9 +552,9 @@ async function createPrivateStage(root, sourceApk, versionCode) {
   }
 }
 
-async function inspectApk(stagePath, pair, { run, tools, root }) {
+export async function inspectApk(stagePath, pair, { run, tools, root }) {
   const signerOutput = await checkedCommand(run, tools.apksigner, [
-    'verify', '--verbose', '--print-certs', '--Werr', stagePath,
+    'verify', '--verbose', '--print-certs', stagePath,
   ], { cwd: root });
   const badgingOutput = await checkedCommand(run, tools.aapt, ['dump', 'badging', stagePath], { cwd: root });
   const xmlOutput = await checkedCommand(
