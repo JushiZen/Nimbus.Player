@@ -14,9 +14,17 @@
 
 实际可用功能以安装版本、来源权限和对应服务的能力为准
 
-[Microsoft Store 下载](https://apps.microsoft.com/detail/9nzgd27nw89w?hl=zh-CN&gl=CN) · [问题反馈](https://github.com/JushiZen/Nimbus.Player/issues) · [Telegram](https://t.me/+Hn3h4sGJohE2ZTll) · [QQ群](https://qun.qq.com/universal-share/share?ac=1&authKey=LjYdpVHMQlu%2Fm4KaPKGEIVrmMQzhUHlAsb8nPCZpV94NgHIkp43hy%2FX3YWeEKwjm&busi_data=eyJncm91cENvZGUiOiI5NDgwMzYyNzUiLCJ0b2tlbiI6ImgyRGFrbEx2YkRjRkx0dFBuQnRCWURpVHFTNkQ2TmNOUEdjNjZyTWFoRVd2TE9ja2FLTDFOZzcrMzREWDlkSVMiLCJ1aW4iOiI1OTc2MTcxNzQifQ%3D%3D&data=pl-4qcVh0wDEmxyu3FfeCqwg0wtnLT-vs0vphznkKBgMrIHHFuot3D1fdCSqNcoWk0Py6SCutin7tSwPlTCNAA&svctype=4&tempid=h5_group_info)
+[PC 端 · Microsoft Store 下载](https://apps.microsoft.com/detail/9nzgd27nw89w?hl=zh-CN&gl=CN) · [TV 端 · 提前预览](https://github.com/JushiZen/Nimbus.Player/releases/tag/nimbus-tv-stable-v8) · [问题反馈](https://github.com/JushiZen/Nimbus.Player/issues) · [Telegram](https://t.me/+Hn3h4sGJohE2ZTll) · [QQ群](https://qun.qq.com/universal-share/share?ac=1&authKey=LjYdpVHMQlu%2Fm4KaPKGEIVrmMQzhUHlAsb8nPCZpV94NgHIkp43hy%2FX3YWeEKwjm&busi_data=eyJncm91cENvZGUiOiI5NDgwMzYyNzUiLCJ0b2tlbiI6ImgyRGFrbEx2YkRjRkx0dFBuQnRCWURpVHFTNkQ2TmNOUEdjNjZyTWFoRVd2TE9ja2FLTDFOZzcrMzREWDlkSVMiLCJ1aW4iOiI1OTc2MTcxNzQifQ%3D%3D&data=pl-4qcVh0wDEmxyu3FfeCqwg0wtnLT-vs0vphznkKBgMrIHHFuot3D1fdCSqNcoWk0Py6SCutin7tSwPlTCNAA&svctype=4&tempid=h5_group_info)
 
 </div>
+
+---
+
+<h2 align="center">云幕 TV · 提前预览</h2>
+
+面向 Android TV 电视与盒子。TV 端尚未正式发布，功能仍在开发，可下载安装包提前体验。
+
+[TV 端 · 下载 APK](https://github.com/JushiZen/Nimbus.Player/releases/download/nimbus-tv-stable-v8/Nimbus-Player-TV-v8.apk) · [查看 GitHub 发布页](https://github.com/JushiZen/Nimbus.Player/releases/tag/nimbus-tv-stable-v8)
 
 ---
 
