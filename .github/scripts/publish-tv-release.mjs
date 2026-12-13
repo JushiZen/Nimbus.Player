@@ -12,7 +12,7 @@ import {
   rm,
 } from 'node:fs/promises';
 import path from 'node:path';
-import { delimiter, join, resolve, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TextDecoder } from 'node:util';
 import { pipeline } from 'node:stream/promises';
@@ -26,6 +26,7 @@ export const PUBLIC_REPOSITORY = 'JushiZen/Nimbus.Player';
 export const ANDROID_PACKAGE = 'com.example.nimbusplayertv';
 export const OFFICIAL_SIGNER_SHA256 = 'f9dc60b33f47c05ea0d1d1cea0257fa61de9ff977e32df0a3a03df549a4d158b';
 export const RELEASE_CHANNEL = 'stable';
+export const ANDROID_BUILD_TOOLS_VERSION = '36.1.0';
 export const MAX_NOTES_UTF16_UNITS = 4096;
 
 const SELECTED_PATHSPEC = ':(top,literal)TV-APK';
@@ -566,31 +567,24 @@ export async function inspectApk(stagePath, pair, { run, tools, root }) {
   return parseApkInspection({ signerOutput, badgingOutput, xmlOutput }, pair);
 }
 
-async function findTool(name) {
-  const executable = process.platform === 'win32' ? `${name}.exe` : name;
-  const pathEntries = (process.env.PATH ?? '').split(delimiter).filter(Boolean);
-  const candidates = pathEntries.map((directory) => join(directory, executable));
-  const sdkRoots = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, '/usr/local/lib/android/sdk']
+export async function findAndroidBuildToolsTool(name, {
+  env = process.env,
+  platform = process.platform,
+} = {}) {
+  if (name !== 'apksigner' && name !== 'aapt') fail('Unsupported Android SDK Build Tools utility.');
+  const executable = platform === 'win32' ? `${name}.exe` : name;
+  const sdkRoots = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT, '/usr/local/lib/android/sdk']
     .filter((value, index, values) => value && values.indexOf(value) === index);
   for (const sdkRoot of sdkRoots) {
-    let versions = [];
+    const candidate = join(sdkRoot, 'build-tools', ANDROID_BUILD_TOOLS_VERSION, executable);
     try {
-      versions = await readdir(join(sdkRoot, 'build-tools'));
-    } catch {
-      // A missing SDK directory is handled by trying the other roots and PATH.
-    }
-    versions.sort((left, right) => right.localeCompare(left, undefined, { numeric: true }));
-    for (const version of versions) candidates.push(join(sdkRoot, 'build-tools', version, executable));
-  }
-  for (const candidate of candidates) {
-    try {
-      await access(candidate, process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK);
+      await access(candidate, platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK);
       return candidate;
     } catch {
-      // Continue searching known SDK locations.
+      // Continue through the configured SDK roots, always using the pinned version.
     }
   }
-  fail(`Android SDK tool ${name} is unavailable.`);
+  fail(`Android SDK Build Tools ${ANDROID_BUILD_TOOLS_VERSION} ${name} is unavailable; install Build Tools ${ANDROID_BUILD_TOOLS_VERSION} or set ANDROID_HOME/ANDROID_SDK_ROOT to an SDK containing it.`);
 }
 
 function parseIncludedApiResponse(result) {
@@ -808,8 +802,8 @@ export async function runRelease({ mode, root, before, after, run = runProcess, 
   if (!pair) return { status: 'skipped' };
 
   const availableTools = tools ?? {
-    apksigner: await findTool('apksigner'),
-    aapt: await findTool('aapt'),
+    apksigner: await findAndroidBuildToolsTool('apksigner'),
+    aapt: await findAndroidBuildToolsTool('aapt'),
   };
   const { staged, plan } = await prepareCandidate({
     root: workspace,

@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
+  ANDROID_BUILD_TOOLS_VERSION,
   ANDROID_PACKAGE,
   OFFICIAL_SIGNER_SHA256,
   buildReleasePlan,
+  findAndroidBuildToolsTool,
   inspectApk,
   parseApkInspection,
 } from './publish-tv-release.mjs';
@@ -28,6 +33,66 @@ const expectedMetadata = {
   versionCode: pair.versionCode,
   versionName: pair.date,
 };
+
+async function createSdkTool(sdkRoot, version, name, platform = process.platform) {
+  const filename = platform === 'win32' ? `${name}.exe` : name;
+  const toolPath = join(sdkRoot, 'build-tools', version, filename);
+  await mkdir(join(sdkRoot, 'build-tools', version), { recursive: true });
+  await writeFile(toolPath, 'synthetic tool');
+  if (platform !== 'win32') await chmod(toolPath, 0o755);
+  return toolPath;
+}
+
+test('selects only Build Tools 36.1.0 from the preferred environment SDK root', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nimbus-tv-sdk-'));
+  try {
+    const preferredSdk = join(root, 'preferred-sdk');
+    const secondarySdk = join(root, 'secondary-sdk');
+    await createSdkTool(preferredSdk, '34.0.0', 'apksigner');
+    await createSdkTool(preferredSdk, '36.0.0', 'aapt');
+    const expectedApksigner = await createSdkTool(preferredSdk, ANDROID_BUILD_TOOLS_VERSION, 'apksigner');
+    const expectedAapt = await createSdkTool(secondarySdk, ANDROID_BUILD_TOOLS_VERSION, 'aapt');
+
+    assert.equal(await findAndroidBuildToolsTool('apksigner', {
+      env: { ANDROID_HOME: preferredSdk, ANDROID_SDK_ROOT: secondarySdk, PATH: root },
+      platform: process.platform,
+    }), expectedApksigner);
+    assert.equal(await findAndroidBuildToolsTool('aapt', {
+      env: { ANDROID_HOME: preferredSdk, ANDROID_SDK_ROOT: secondarySdk, PATH: root },
+      platform: process.platform,
+    }), expectedAapt);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('reports the pinned Build Tools version clearly when it is absent', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nimbus-tv-sdk-missing-'));
+  try {
+    const sdk = join(root, 'sdk');
+    const pathDirectory = join(root, 'path');
+    await createSdkTool(sdk, '34.0.0', 'apksigner');
+    await createSdkTool(sdk, '36.0.0', 'aapt');
+    await createSdkTool(pathDirectory, ANDROID_BUILD_TOOLS_VERSION, 'aapt');
+
+    await assert.rejects(
+      findAndroidBuildToolsTool('apksigner', {
+        env: { ANDROID_HOME: sdk, PATH: pathDirectory },
+        platform: process.platform,
+      }),
+      new RegExp(`Build Tools ${ANDROID_BUILD_TOOLS_VERSION} apksigner is unavailable; install Build Tools ${ANDROID_BUILD_TOOLS_VERSION}`),
+    );
+    await assert.rejects(
+      findAndroidBuildToolsTool('aapt', {
+        env: { ANDROID_HOME: sdk, PATH: pathDirectory },
+        platform: process.platform,
+      }),
+      new RegExp(`Build Tools ${ANDROID_BUILD_TOOLS_VERSION} aapt is unavailable; install Build Tools ${ANDROID_BUILD_TOOLS_VERSION}`),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test('accepts the official single signer with both v1 and v2 verified', () => {
   assert.deepEqual(parseApkInspection(inspection, pair), expectedMetadata);
