@@ -1,0 +1,71 @@
+name: Publish public TV APK release
+
+# Candidate for JushiZen/Nimbus.Player only. A maintainer must use a normal,
+# manual git push to main containing one new APK + matching Markdown pair.
+# GitHub identifies the sending account; a push payload cannot prove which
+# client a person used. App/bot pushes, forced pushes, new branches, and reruns
+# are excluded here and in the helper. Local tests are deliberately not run here.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'TV-APK/**'
+
+permissions: {}
+
+concurrency:
+  group: publish-tv-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  publish-tv:
+    if: >-
+      ${{ github.repository == 'JushiZen/Nimbus.Player' &&
+          github.event.repository.full_name == 'JushiZen/Nimbus.Player' &&
+          github.event.repository.private == false &&
+          github.event.repository.visibility == 'public' &&
+          github.server_url == 'https://github.com' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          github.event.ref == 'refs/heads/main' &&
+          github.event.after == github.sha &&
+          github.event.created == false && github.event.deleted == false &&
+          github.event.forced == false && github.event.installation == null &&
+          github.event.sender.type == 'User' &&
+          github.actor == github.event.sender.login &&
+          github.triggering_actor == github.actor &&
+          !contains(github.actor, '[bot]') && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the exact public push commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: JushiZen/Nimbus.Player
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate and publish the single public TV APK
+        shell: bash
+        env:
+          # This is the public repository's ephemeral job token, never a PAT.
+          GH_TOKEN: ${{ github.token }}
+          GH_HOST: github.com
+          GH_PROMPT_DISABLED: '1'
+          NIMBUS_BEFORE_SHA: ${{ github.event.before }}
+          NIMBUS_AFTER_SHA: ${{ github.sha }}
+          NIMBUS_REPOSITORY_FULL_NAME: ${{ github.event.repository.full_name }}
+          NIMBUS_REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+          NIMBUS_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+          NIMBUS_SENDER_TYPE: ${{ github.event.sender.type }}
+          NIMBUS_SENDER_LOGIN: ${{ github.event.sender.login }}
+          NIMBUS_PUSH_CREATED: ${{ toJSON(github.event.created) }}
+          NIMBUS_PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+          NIMBUS_PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+          NIMBUS_PUSH_HAS_INSTALLATION: ${{ toJSON(github.event.installation != null) }}
+        run: >-
+          node .github/scripts/publish-tv-release.mjs publish
+          --before "$NIMBUS_BEFORE_SHA" --after "$NIMBUS_AFTER_SHA"
