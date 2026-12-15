@@ -335,13 +335,21 @@ function assertReleaseFields(release, plan, expectedDraft, targetCommit) {
   }
 }
 
-function assertOneApkAsset(asset, plan) {
+function draftTemporaryDownloadUrl(release, plan) {
+  const htmlUrlPrefix = `https://github.com/${PUBLIC_REPOSITORY}/releases/tag/`;
+  if (typeof release?.html_url !== 'string' || !release.html_url.startsWith(htmlUrlPrefix)) return null;
+  const temporaryTag = release.html_url.slice(htmlUrlPrefix.length);
+  if (!/^untagged-[0-9a-f]{20}$/.test(temporaryTag)) return null;
+  return `https://github.com/${PUBLIC_REPOSITORY}/releases/download/${temporaryTag}/${plan.assetName}`;
+}
+
+function assertOneApkAsset(asset, plan, allowedDownloadUrls = [plan.downloadUrl]) {
   if (!asset || !Number.isSafeInteger(asset.id) || asset.id <= 0 ||
       asset.url !== `https://api.github.com/repos/${PUBLIC_REPOSITORY}/releases/assets/${asset.id}` ||
       asset.label !== null && asset.label !== '' ||
       asset.name !== plan.assetName || asset.size !== plan.metadata.sizeBytes ||
       asset.digest !== `sha256:${plan.metadata.sha256}` || asset.state !== 'uploaded' ||
-      asset.browser_download_url !== plan.downloadUrl ||
+      !allowedDownloadUrls.includes(asset.browser_download_url) ||
       asset.content_type !== 'application/vnd.android.package-archive') {
     fail('GitHub release APK asset does not match the locally validated file.');
   }
@@ -353,8 +361,11 @@ export function assertDraft(release, assets, plan, targetCommit) {
       !Array.isArray(release.assets) || release.assets.length !== 1) {
     fail('Draft release must contain exactly one APK asset.');
   }
-  assertOneApkAsset(assets[0], plan);
-  assertOneApkAsset(release.assets[0], plan);
+  const allowedDownloadUrls = [plan.downloadUrl];
+  const temporaryDownloadUrl = draftTemporaryDownloadUrl(release, plan);
+  if (temporaryDownloadUrl) allowedDownloadUrls.push(temporaryDownloadUrl);
+  assertOneApkAsset(assets[0], plan, allowedDownloadUrls);
+  assertOneApkAsset(release.assets[0], plan, allowedDownloadUrls);
   if (assets[0].id !== release.assets[0].id) fail('Draft release asset identity changed.');
 }
 

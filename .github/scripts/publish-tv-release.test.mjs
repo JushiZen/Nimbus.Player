@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,10 +8,13 @@ import {
   ANDROID_BUILD_TOOLS_VERSION,
   ANDROID_PACKAGE,
   OFFICIAL_SIGNER_SHA256,
+  PUBLIC_REPOSITORY,
+  assertDraft,
   buildReleasePlan,
   findAndroidBuildToolsTool,
   inspectApk,
   parseApkInspection,
+  runRelease,
 } from './publish-tv-release.mjs';
 
 // Synthetic command output only: no APK reads, subprocesses, credentials, or network.
@@ -189,4 +193,271 @@ test('uses the established APK asset name and notification URL while keeping the
   assert.equal(plan.downloadUrl, 'https://github.com/JushiZen/Nimbus.Player/releases/download/nimbus-tv-stable-v7/Nimbus-Player-TV-v7.apk');
   assert.equal(plan.metadata.downloadUrl, plan.downloadUrl);
   assert.equal(plan.metadata.channel, 'stable');
+});
+
+function makeReleasePlan() {
+  return buildReleasePlan({
+    apkPath: `TV-APK/Nimbus.Player.TV-${pair.date}-v${pair.versionCode}.apk`,
+    ...pair,
+    versionName: pair.date,
+    sizeBytes: 123,
+    sha256: 'a'.repeat(64),
+    notes: 'Synthetic release notes.',
+  });
+}
+
+function makeReleaseAsset(plan, browserDownloadUrl = plan.downloadUrl, digest = plan.metadata.sha256) {
+  return {
+    id: 73,
+    url: `https://api.github.com/repos/${PUBLIC_REPOSITORY}/releases/assets/73`,
+    label: null,
+    name: plan.assetName,
+    size: plan.metadata.sizeBytes,
+    digest: `sha256:${digest}`,
+    state: 'uploaded',
+    browser_download_url: browserDownloadUrl,
+    content_type: 'application/vnd.android.package-archive',
+  };
+}
+
+function makeDraftRelease(plan, htmlUrl, asset) {
+  return {
+    id: 42,
+    tag_name: plan.tag,
+    name: plan.releaseName,
+    body: plan.body,
+    draft: true,
+    prerelease: false,
+    target_commitish: 'b'.repeat(40),
+    html_url: htmlUrl,
+    assets: [asset],
+  };
+}
+
+test('accepts the authentic temporary URL when draft metadata and APK asset match', () => {
+  const plan = makeReleasePlan();
+  const temporaryTag = 'untagged-190cc70001ec675db849';
+  const htmlUrl = `https://github.com/${PUBLIC_REPOSITORY}/releases/tag/${temporaryTag}`;
+  const assetUrl = `https://github.com/${PUBLIC_REPOSITORY}/releases/download/${temporaryTag}/${plan.assetName}`;
+  const asset = makeReleaseAsset(plan, assetUrl);
+
+  assert.doesNotThrow(() => assertDraft(
+    makeDraftRelease(plan, htmlUrl, asset),
+    [asset],
+    plan,
+    'b'.repeat(40),
+  ));
+});
+
+test('continues to accept the exact final URL on a draft asset', () => {
+  const plan = makeReleasePlan();
+  const asset = makeReleaseAsset(plan);
+
+  assert.doesNotThrow(() => assertDraft(
+    makeDraftRelease(plan, undefined, asset),
+    [asset],
+    plan,
+    'b'.repeat(40),
+  ));
+});
+
+test('rejects temporary draft URLs with an untrusted release host or repository', () => {
+  const plan = makeReleasePlan();
+  const temporaryTag = 'untagged-190cc70001ec675db849';
+  const invalidPairs = [
+    [
+      `https://github.com.evil/${PUBLIC_REPOSITORY}/releases/tag/${temporaryTag}`,
+      `https://github.com.evil/${PUBLIC_REPOSITORY}/releases/download/${temporaryTag}/${plan.assetName}`,
+    ],
+    [
+      `https://github.com/JushiZen/Other/releases/tag/${temporaryTag}`,
+      `https://github.com/JushiZen/Other/releases/download/${temporaryTag}/${plan.assetName}`,
+    ],
+  ];
+
+  for (const [htmlUrl, assetUrl] of invalidPairs) {
+    const asset = makeReleaseAsset(plan, assetUrl);
+    assert.throws(() => assertDraft(
+      makeDraftRelease(plan, htmlUrl, asset),
+      [asset],
+      plan,
+      'b'.repeat(40),
+    ), /APK asset does not match/);
+  }
+});
+
+test('rejects a temporary asset URL whose release ID differs from the draft URL', () => {
+  const plan = makeReleasePlan();
+  const htmlUrl = `https://github.com/${PUBLIC_REPOSITORY}/releases/tag/untagged-190cc70001ec675db849`;
+  const assetUrl = `https://github.com/${PUBLIC_REPOSITORY}/releases/download/untagged-190cc70001ec675db840/${plan.assetName}`;
+  const asset = makeReleaseAsset(plan, assetUrl);
+
+  assert.throws(() => assertDraft(
+    makeDraftRelease(plan, htmlUrl, asset),
+    [asset],
+    plan,
+    'b'.repeat(40),
+  ), /APK asset does not match/);
+});
+
+test('rejects a temporary draft asset with the wrong digest', () => {
+  const plan = makeReleasePlan();
+  const temporaryTag = 'untagged-190cc70001ec675db849';
+  const htmlUrl = `https://github.com/${PUBLIC_REPOSITORY}/releases/tag/${temporaryTag}`;
+  const assetUrl = `https://github.com/${PUBLIC_REPOSITORY}/releases/download/${temporaryTag}/${plan.assetName}`;
+  const asset = makeReleaseAsset(plan, assetUrl, 'f'.repeat(64));
+
+  assert.throws(() => assertDraft(
+    makeDraftRelease(plan, htmlUrl, asset),
+    [asset],
+    plan,
+    'b'.repeat(40),
+  ), /APK asset does not match/);
+});
+
+test('published validation rejects a temporary asset URL after accepting the draft', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nimbus-tv-publish-url-'));
+  const apkPath = `TV-APK/Nimbus.Player.TV-${pair.date}-v${pair.versionCode}.apk`;
+  const notesPath = `TV-APK/Nimbus.Player.TV-${pair.date}-v${pair.versionCode}.md`;
+  const apkBytes = Buffer.from('synthetic APK payload');
+  const digest = createHash('sha256').update(apkBytes).digest('hex');
+  const before = 'a'.repeat(40);
+  const after = 'b'.repeat(40);
+  const temporaryTag = 'untagged-190cc70001ec675db849';
+  const temporaryHtmlUrl = `https://github.com/${PUBLIC_REPOSITORY}/releases/tag/${temporaryTag}`;
+  const temporaryAssetUrl = `https://github.com/${PUBLIC_REPOSITORY}/releases/download/${temporaryTag}/Nimbus-Player-TV-v${pair.versionCode}.apk`;
+  const asset = {
+    id: 73,
+    url: `https://api.github.com/repos/${PUBLIC_REPOSITORY}/releases/assets/73`,
+    label: null,
+    name: `Nimbus-Player-TV-v${pair.versionCode}.apk`,
+    size: apkBytes.length,
+    digest: `sha256:${digest}`,
+    state: 'uploaded',
+    browser_download_url: temporaryAssetUrl,
+    content_type: 'application/vnd.android.package-archive',
+  };
+  let publishPatchCount = 0;
+  let published = false;
+
+  function release(draft) {
+    return {
+      id: 42,
+      tag_name: `nimbus-tv-stable-v${pair.versionCode}`,
+      name: `Nimbus Player TV v${pair.date}`,
+      body: 'Synthetic release notes.',
+      draft,
+      prerelease: false,
+      target_commitish: after,
+      html_url: draft
+        ? temporaryHtmlUrl
+        : `https://github.com/${PUBLIC_REPOSITORY}/releases/tag/nimbus-tv-stable-v${pair.versionCode}`,
+      assets: [asset],
+    };
+  }
+
+  function apiResponse(status, body) {
+    return {
+      code: 0,
+      stdout: `HTTP/1.1 ${status} Synthetic\r\nContent-Type: application/json\r\n\r\n${body === null ? '' : JSON.stringify(body)}`,
+    };
+  }
+
+  const run = async (file, args, { input } = {}) => {
+    if (file === 'git') {
+      if (args[0] === 'rev-parse') return { code: 0, stdout: `${after}\n` };
+      if (args[0] === 'merge-base') return { code: 0, stdout: '' };
+      if (args[0] === 'diff') {
+        return {
+          code: 0,
+          stdout: Buffer.from(`A\0${apkPath}\0A\0${notesPath}\0`),
+        };
+      }
+    }
+    if (file === 'apksigner') return { code: 0, stdout: signerOutput };
+    if (file === 'aapt' && args[1] === 'badging') return { code: 0, stdout: inspection.badgingOutput };
+    if (file === 'aapt' && args[1] === 'xmltree') return { code: 0, stdout: inspection.xmlOutput };
+    if (file !== 'gh') throw new Error(`Unexpected synthetic command: ${file}`);
+
+    const method = args[args.indexOf('--method') + 1];
+    const endpoint = args.at(-1);
+    if (method === 'GET' && endpoint === `repos/${PUBLIC_REPOSITORY}`) {
+      return apiResponse(200, { full_name: PUBLIC_REPOSITORY, private: false, visibility: 'public' });
+    }
+    if (method === 'GET' && endpoint === `repos/${PUBLIC_REPOSITORY}/git/ref/tags/nimbus-tv-stable-v${pair.versionCode}`) {
+      return apiResponse(404, null);
+    }
+    if (method === 'GET' && endpoint === `repos/${PUBLIC_REPOSITORY}/releases?per_page=100&page=1`) {
+      return apiResponse(200, []);
+    }
+    if (method === 'GET' && endpoint === `repos/${PUBLIC_REPOSITORY}/releases/tags/nimbus-tv-stable-v${pair.versionCode}`) {
+      return apiResponse(404, null);
+    }
+    if (method === 'POST' && endpoint === `repos/${PUBLIC_REPOSITORY}/releases`) {
+      const payload = JSON.parse(input);
+      return apiResponse(201, {
+        id: 42,
+        tag_name: payload.tag_name,
+        name: payload.name,
+        body: payload.body,
+        draft: true,
+        prerelease: false,
+        target_commitish: payload.target_commitish,
+      });
+    }
+    if (method === 'POST' && endpoint.startsWith('https://uploads.github.com/')) {
+      return apiResponse(201, asset);
+    }
+    if (method === 'GET' && endpoint === `repos/${PUBLIC_REPOSITORY}/releases/42`) {
+      return apiResponse(200, release(published ? false : true));
+    }
+    if (method === 'GET' && endpoint === `repos/${PUBLIC_REPOSITORY}/releases/42/assets?per_page=100&page=1`) {
+      return apiResponse(200, [asset]);
+    }
+    if (method === 'PATCH' && endpoint === `repos/${PUBLIC_REPOSITORY}/releases/42`) {
+      publishPatchCount += 1;
+      published = true;
+      return apiResponse(200, { draft: false, prerelease: false });
+    }
+    throw new Error(`Unexpected synthetic GitHub API request: ${method} ${endpoint}`);
+  };
+
+  try {
+    await mkdir(join(root, 'TV-APK'));
+    await writeFile(join(root, apkPath), apkBytes);
+    await writeFile(join(root, notesPath), 'Synthetic release notes.');
+    const env = {
+      GITHUB_ACTIONS: 'true',
+      GITHUB_SERVER_URL: 'https://github.com',
+      GITHUB_EVENT_NAME: 'push',
+      GITHUB_REPOSITORY: PUBLIC_REPOSITORY,
+      GITHUB_REF: 'refs/heads/main',
+      GITHUB_SHA: after,
+      GITHUB_ACTOR: 'synthetic-user',
+      GITHUB_TRIGGERING_ACTOR: 'synthetic-user',
+      GITHUB_RUN_ATTEMPT: '1',
+      NIMBUS_REPOSITORY_FULL_NAME: PUBLIC_REPOSITORY,
+      NIMBUS_REPOSITORY_PRIVATE: 'false',
+      NIMBUS_REPOSITORY_VISIBILITY: 'public',
+      NIMBUS_SENDER_TYPE: 'User',
+      NIMBUS_SENDER_LOGIN: 'synthetic-user',
+      NIMBUS_PUSH_CREATED: 'false',
+      NIMBUS_PUSH_DELETED: 'false',
+      NIMBUS_PUSH_FORCED: 'false',
+      NIMBUS_PUSH_HAS_INSTALLATION: 'false',
+    };
+
+    await assert.rejects(runRelease({
+      mode: 'publish',
+      root,
+      before,
+      after,
+      run,
+      tools: { apksigner: 'apksigner', aapt: 'aapt' },
+      env,
+    }), /APK asset does not match/);
+    assert.equal(publishPatchCount, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
